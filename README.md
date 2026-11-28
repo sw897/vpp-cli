@@ -20,6 +20,8 @@ $vp = (Resolve-Path .\bin\vpp.exe).Path
 
 每次选择新的空输出目录。按 VPP 摘要将结构、脚本、跑图记录和报告关联。支持目录内有空格的路径。CLI 的机器可读摘要写到标准输出和 `result.json`，进度写到标准错误。退出码 0 表示命令完成，2 表示请求、文件或规格有问题，3 表示 SDK 工作进程或运行失败，4 表示验收断言失败或运行记录未完成。已完成的批次中可能有工具错误，检查 `executionErrorFrames` 和每帧状态。
 
+用 `python tests/run_smoke.py bin/vpp.exe .work/smoke-01` 复跑合成测试，所需图片由测试脚本生成。测试覆盖两种模板、原生绑定、PMAlign 训练、另进程重开、跳帧和恢复、CSV 及证据引用校验。
+
 ## 配方
 
 `$root` 是根 ToolBlock，`$image` 是 Job 的原生 Image Source。其余节点按顺序声明。默认将工具放到根，`host` 可指向已声明的容器。工具 ID 使用能力目录列出的模板 ID；同名模板要求完整目录 ID。模板内设置可被 `set` 覆盖。再次保存在独立进程重开，实际保存值以 SDK 读回为准。
