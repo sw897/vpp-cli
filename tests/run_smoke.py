@@ -71,6 +71,10 @@ class Smoke:
                   timeout=150, frame_timeout=60)
         linked_frame = read(root / "linked-run/frame-000/frame.json")
         assert linked_frame["rootStatus"]["result"] == "Accept" and linked_frame["outputs"]["Distance"] == 10
+        self.call("linked-inspect", "inspect", linked["project"], sdk=True, timeout=120)
+        self.call("linked-evidence", "diagnose", root / "linked-inspect", run=root / "linked-run")
+        graph = (root / "linked-evidence/structure.mmd").read_text(encoding="utf-8")
+        assert "Outputs Distance" in graph and graph.count("-->|") == 3
 
         trained = self.call("training-build", "project-build", root / "training.json", timeout=120)
         self.call("training-readback", "inspect", trained["project"], sdk=True, timeout=120)

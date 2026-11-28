@@ -166,7 +166,7 @@ namespace Vpp
         internal static object[] PortDefinitions(CogToolBlockTerminalCollection terminals)
         {
             return terminals.Cast<CogToolBlockTerminal>().Select(port => (object)Data.Object("name", port.Name,
-                "valueType", port.ValueType.FullName, "value", Describe(port.Value))).ToArray();
+                "id", port.ID, "valueType", port.ValueType.FullName, "value", Describe(port.Value))).ToArray();
         }
 
         internal static void ReadRecord(ICogRecord record, string parent, List<object> rows, List<object> graphics, int depth = 0)

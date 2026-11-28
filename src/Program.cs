@@ -84,7 +84,7 @@ namespace Vpp
 
     internal static class Program
     {
-        internal const string Version = "0.1.0";
+        internal const string Version = "0.1.1";
         private const string Help = @"vpp " + Version + @"
   vpp capabilities --json [--tool ID] [--probe] [--evidence PATH]
   vpp inspect FILE.vpp --out DIR [--sdk]

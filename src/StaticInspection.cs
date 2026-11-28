@@ -227,7 +227,7 @@ namespace Vpp
                 foreach (var binding in Objects(port, t => t.EndsWith(".CogDataBinding", StringComparison.Ordinal), new[] { "DataBindings", "Bindings" }))
                     bindingNodes.Add(Tuple.Create(port, binding));
                 object type = Field(port, "ValueType", "Type");
-                return (object)Data.Object("name", Name(port), "savedScalars", ScrapeScalars(port),
+                return (object)Data.Object("name", Name(port), "id", Field(port, "ID") as string, "savedScalars", ScrapeScalars(port),
                     "valueType", type is string ? type : Field(type as Nrbf.Node, "Data", "Name", "TypeName"),
                     "path", paths[port.Id]);
             }).ToArray();

@@ -147,34 +147,76 @@ namespace Vpp
         {
             var text = new StringBuilder("flowchart LR" + Environment.NewLine);
             var lookup = new Dictionary<string, string>(StringComparer.Ordinal);
+            var ports = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var row in tools)
             {
                 string path = Data.Text(row, "path");
                 if (path == null || lookup.ContainsKey(path)) continue;
-                string id = "T" + lookup.Count;
-                lookup.Add(path, id);
-                text.AppendLine("    " + id + "[\"" + Mermaid(Data.Text(row, "name", path)) + "\"]");
+                string id = DiagramNode(text, lookup, path, Data.Text(row, "name", path));
                 string parent, p = Data.Text(row, "parent");
                 if (p != null && lookup.TryGetValue(p, out parent)) text.AppendLine("    " + parent + " -.- " + id);
+                foreach (string side in new[] { "Inputs", "Outputs" })
+                foreach (var port in Rows(row, side.ToLowerInvariant()))
+                {
+                    string name = Data.Text(port, "name");
+                    string terminalId = Data.Get(port, "id") as string;
+                    if (name == null) continue;
+                    string terminalPath = path + "/" + side + "/" + name;
+                    ports[terminalPath] = name;
+                    if (terminalId != null) ports[path + "/" + side + "/" + terminalId] = name;
+                }
             }
-            foreach (var edge in edges)
+            for (int i = 0; i < edges.Length; ++i)
             {
-                string from = ToolPath(Data.Text(edge, "source")), to = ToolPath(Data.Text(edge, "destination"));
-                if (from == null || to == null || !lookup.ContainsKey(from) || !lookup.ContainsKey(to)) continue;
-                text.AppendLine("    " + lookup[from] + " --> " + lookup[to]);
+                var edge = edges[i];
+                string from = DiagramEndpoint(text, lookup, ports, Data.Text(edge, "source"), Data.Text(edge, "sourceMember"));
+                string to = DiagramEndpoint(text, lookup, ports, Data.Text(edge, "destination"), Data.Text(edge, "destinationMember"));
+                if (from != null && to != null)
+                    text.AppendLine("    " + from + " -->|\"EV-L" + i.ToString("D4") + "\"| " + to);
             }
             return text.ToString();
         }
 
-        private static string ToolPath(string path)
+        private static string DiagramNode(StringBuilder text, Dictionary<string, string> lookup, string path, string label)
+        {
+            string id;
+            if (lookup.TryGetValue(path, out id)) return id;
+            id = "T" + lookup.Count;
+            lookup.Add(path, id);
+            text.AppendLine("    " + id + "[\"" + Mermaid(label) + "\"]");
+            return id;
+        }
+
+        private static string DiagramEndpoint(StringBuilder text, Dictionary<string, string> lookup, Dictionary<string, string> ports,
+            string path, string member)
         {
             if (path == null) return null;
+            string node;
+            if (lookup.TryGetValue(path, out node)) return node;
+            if (path.EndsWith("/Acquisition", StringComparison.Ordinal))
+                return DiagramNode(text, lookup, path, "图像采集");
             foreach (string side in new[] { "/Inputs/", "/Outputs/" })
             {
-                int index = path.LastIndexOf(side, StringComparison.Ordinal);
-                if (index >= 0) return path.Substring(0, index);
+                int index = (path + "/").LastIndexOf(side, StringComparison.Ordinal);
+                if (index < 0) continue;
+                string host = path.Substring(0, index);
+                if (!lookup.TryGetValue(host, out node)) return null;
+                string name = index + side.Length < path.Length ? path.Substring(index + side.Length) : null;
+                if (name == null && member != null)
+                {
+                    var match = Regex.Match(member, @"^Item\[""([^""]+)""\]\.Value$");
+                    string portName;
+                    if (match.Success && ports.TryGetValue(host + side + match.Groups[1].Value, out portName))
+                        name = portName;
+                }
+                if (name == null) return node;
+                string portPath = host + side + name;
+                bool knownPort = lookup.ContainsKey(portPath);
+                string terminal = DiagramNode(text, lookup, portPath, side.Trim('/') + " " + name);
+                if (!knownPort) text.AppendLine("    " + node + " -.- " + terminal);
+                return terminal;
             }
-            return path;
+            return null;
         }
 
         private static string Mermaid(string name)
