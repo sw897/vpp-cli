@@ -6,6 +6,8 @@
 
 在 PowerShell 中运行 `build.ps1`。使用固定的本机 .NET Framework x64 编译器。安装目录可通过 `-SdkRoot` 指定，运行时也可用 `VPP_SDK_ROOT` 指定。
 
+预编译发布目录内可直接使用 `vpp.exe`。下列示例在源代码目录运行，使用发布目录时将 `$vp` 指向其中的可执行文件。
+
 ```powershell
 .\build.ps1
 $vp = (Resolve-Path .\bin\vpp.exe).Path
@@ -60,3 +62,5 @@ $vp = (Resolve-Path .\bin\vpp.exe).Path
 - `diagnose` 支持静态取证，也可关联实跑。分析稿使用 `<!-- vpp-sha256: SHA256 -->` 标明工程版本，并用 `[EV-T0000]` 等 ID 引用证据，脚本可引用 `[EV-S0000#L12]`。用 `--notes notes.md` 校验证据后生成交接文档。业务解释一般还需结合需求和样图。
 - `capabilities --evidence evidence.json` 可展示额外实测。证据按 SDK 产品与程序集版本和模板摘要绑定。`--probe` 加 `--tool` 在独立进程尝试实例化指定模板并返回实际类型与成员。
 - 许可、采集驱动、第三方工具及特定硬件的运行覆盖依赖本地环境，按本次实际结果记录。
+
+在本项目中，工程师可请 Agent 用 `vpp-handoff` 为指定 VPP 编写流程交接。Skill 以 VPP 副本、适用的需求和样图为输入，调用本机 CLI 取证和出稿。[交接 Skill](.agents/skills/vpp-handoff/SKILL.md)
