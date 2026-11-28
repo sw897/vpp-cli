@@ -1,0 +1,5 @@
+/bin/
+/.acceptance/
+/.work/
+*.user
+__pycache__/
