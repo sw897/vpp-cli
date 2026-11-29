@@ -18,6 +18,7 @@ vpp-cli 帮助工程师和 Agent 诊断已有 VisionPro 工程并编写可追溯
 | `vpp project-build <project.json> --out <dir>` | 检查 VPP 工程配置，创建 Job、工具、输入/输出端口和绑定，完成构建期动作、编译工程脚本，保存 `project.vpp` 和构建清单。 |
 | `vpp run-images <file.vpp> --images <images.json> --out <dir>` | 按清单逐帧运行完整 Job，记录实际采入图、各次工具调用、输出、图形和耗时。可用 `--csv-outputs` 选择根输出，从同一帧快照导出 CSV。 |
 | `vpp diagnose <inspection-dir> [--run <run-dir>] [--notes <handoff.md>] --out <dir>` | 仅有静态检查时导出工程结构与证据索引。提供运行目录时关联同一 VPP 的逐帧事件。提供交接分析稿时校验引用，将正文、图表和证据附录汇成可重新生成的 Markdown 文档。 |
+| `vpp scaffold-csharp <inspection-dir> --contract <contract.json> --out <dir>` | 按工程师确认的接口读写配置（`contract.json`）与 `inspect --sdk` 回读结果，为 C# 框架程序生成可直接编译运行的 C# 调用骨架（含 `VppCaller.cs`、`InspectionContract.cs` 与控制台示例）。 |
 | `vpp verify <run-dir> --expect <checks.json> --out <dir>` | 执行独立验收清单，对照分类、数值区间、分支、调用次数、当前帧输出和恢复行为，列出通过、失败及仅有观察记录的条目。 |
 
 公开命令提供带 `schemaVersion` 的 JSON 输出和稳定退出码。处理进度写入标准错误，便于 Agent 直接读取标准输出。区分工程运行错误、验收断言失败和业务 NG。一张已标 NG 的图被正确判为 NG，属于验收通过。

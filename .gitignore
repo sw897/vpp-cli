@@ -2,7 +2,14 @@
 /.acceptance/
 /.work/
 /results/
+/artifacts/
 *.vpp
 *.vtt
 *.user
+*.exe
+*.dll
+*.pdb
+*.bmp
+*.tif
+*.tiff
 __pycache__/
