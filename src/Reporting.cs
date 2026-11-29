@@ -46,8 +46,8 @@ namespace Vpp
                 .AppendLine("- VPP SHA-256 " + hash)
                 .AppendLine("- 结构来源 " + Data.Text(inspection, "mode"))
                 .AppendLine("- 跑图覆盖 " + (runDir == null ? "尚未跑图" : frames.Length + " 帧" + (Data.Flag(run, "complete") ? "" : "（部分完成）")))
-                .AppendLine().AppendLine("## 工具与端子").AppendLine()
-                .AppendLine("| 证据 | 工具或端子 | 类型 |").AppendLine("|---|---|---|");
+                .AppendLine().AppendLine("## 工具与输入/输出端口").AppendLine()
+                .AppendLine("| 证据 | 工具或端口 | 类型 |").AppendLine("|---|---|---|");
             for (int i = 0; i < toolList.Length; ++i)
             {
                 var tool = toolList[i];

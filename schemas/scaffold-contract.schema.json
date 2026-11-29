@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "C# 调用端子契约 v1",
+  "title": "上位机读写配置 v1",
   "type": "object",
   "required": ["schemaVersion", "inputSha256", "outputs"],
   "additionalProperties": false,
