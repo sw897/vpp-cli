@@ -24,6 +24,8 @@ $vp = (Resolve-Path .\bin\vpp.exe).Path
 
 用 `python tests/run_smoke.py bin/vpp.exe .work/smoke-01` 复跑合成测试，所需图片由测试脚本生成。测试覆盖两种模板、原生绑定、PMAlign 训练、另进程重开、跳帧和恢复、CSV 及证据引用校验。
 
+请在仓库外保存实际工程、训练图和运行证据。运行报告可能包含输入路径、图像和工程脚本。需分享可复现示例时，可从合成测试生成输入。
+
 ## 配方
 
 `$root` 是根 ToolBlock，`$image` 是 Job 的原生 Image Source。其余节点按顺序声明。默认将工具放到根，`host` 可指向已声明的容器。工具 ID 使用能力目录列出的模板 ID；同名模板要求完整目录 ID。模板内设置可被 `set` 覆盖。再次保存在独立进程重开，实际保存值以 SDK 读回为准。

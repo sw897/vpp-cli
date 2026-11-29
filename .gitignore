@@ -1,5 +1,8 @@
 /bin/
 /.acceptance/
 /.work/
+/results/
+*.vpp
+*.vtt
 *.user
 __pycache__/
