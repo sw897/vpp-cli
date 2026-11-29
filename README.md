@@ -55,6 +55,8 @@ $vp = (Resolve-Path .\bin\vpp.exe).Path
 
 [配方规格](schemas/project.schema.json) · [图像清单规格](schemas/images.schema.json) · [断言清单规格](schemas/checks.schema.json) · [合成建工程示例](tests/make_fixtures.py)
 
+从检测需求到新建 VPP 时，提供需求、样图和验收标准，请 Agent 用 `vpp-build` 写配方、构建、调参并验收。Agent 会交付 VPP、可重建配置和逐图证据。[构建 Skill](.agents/skills/vpp-build/SKILL.md)
+
 ## 取证与交接
 
 - 无 `--sdk` 的 `inspect` 解码保存态数据。结构可读取程度见 `coverage` 和 `warnings`。SDK 重开使用受信工程，脚本可执行。完整跑图支持单 Job 文件采集，对明确启用外部 I/O 的文件返回错误。
