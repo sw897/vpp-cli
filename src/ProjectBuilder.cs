@@ -324,7 +324,7 @@ namespace Vpp
             Data.Write(Path.Combine(output, "compiler-" + (id == "$root" ? "root" : id) + ".json"), Data.Object("ok", compiled, "messages", messages, "sourceSha256", hash));
             if (!compiled) throw new CliException("SCRIPT_COMPILE", id + ": " + String.Join(Environment.NewLine, messages), 3);
             block.Script = script;
-            if (NativeInspection.ScriptReady(block) == false)
+            if (OfflineJob.ScriptReady(block) == false)
                 throw new CliException("SCRIPT_INITIALIZE", block.ScriptError ?? id, 3);
             return Data.Object("host", id, "path", path, "sha256", hash, "references", refs.Cast<CogReferencedAssembly>().Select(r => r.Name).ToArray());
         }

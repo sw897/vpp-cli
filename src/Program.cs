@@ -25,6 +25,7 @@ namespace Vpp
             { "project-build", new[] { "out", "timeout" } },
             { "run-images", new[] { "out", "images", "timeout", "frame-timeout", "csv-outputs", "observe" } },
             { "diagnose", new[] { "out", "run", "notes" } },
+            { "scaffold-csharp", new[] { "out", "contract" } },
             { "verify", new[] { "out", "expect" } }
         };
 
@@ -91,6 +92,7 @@ namespace Vpp
   vpp project-build SPEC.json --out DIR [--timeout SECONDS]
   vpp run-images FILE.vpp --images MANIFEST.json --out DIR [--csv-outputs NAME,NAME] [--observe SELECTORS.json]
   vpp diagnose INSPECT_DIR --out DIR [--run RUN_DIR] [--notes NOTES.md]
+  vpp scaffold-csharp INSPECT_DIR --contract CONTRACT.json --out DIR
   vpp verify RUN_DIR --expect CHECKS.json --out DIR";
 
         [STAThread]
@@ -123,6 +125,7 @@ namespace Vpp
                     if (request.Has("sdk")) result["runtime"] = Worker(request, args);
                 }
                 else if (!isWorker && request.Command == "diagnose") result = Reporting.Diagnose(request);
+                else if (!isWorker && request.Command == "scaffold-csharp") result = CsharpScaffold.Generate(request);
                 else if (!isWorker && request.Command == "verify") result = Reporting.Verify(request);
                 else if (!isWorker && request.Command == "capabilities" && !request.Has("probe") && !request.Has("tool"))
                     result = Catalog.Describe(request, false);

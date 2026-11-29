@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using Cognex.VisionPro;
 using Cognex.VisionPro.Implementation.Internal;
 using Cognex.VisionPro.QuickBuild;
@@ -72,7 +71,7 @@ namespace Vpp
                     if (user != null)
                     {
                         evidence["scriptMessages"] = user.ScriptError;
-                        evidence["scriptReady"] = ScriptReady(user);
+                        evidence["scriptReady"] = OfflineJob.ScriptReady(user);
                         if (user.Script != null) SaveScript(user.Script, item.Path, user.ScriptError, scripts, request.Out, ref number);
                     }
                     ReadLinks(paths, item.Tool, bindings);
@@ -86,13 +85,6 @@ namespace Vpp
                 return result;
             }
             finally { if (manager != null) manager.Shutdown(); }
-        }
-
-        internal static bool? ScriptReady(CogUserTool tool)
-        {
-            if (tool.Script == null) return null;
-            var instance = typeof(CogUserTool).GetField("mScriptObj", BindingFlags.Instance | BindingFlags.NonPublic);
-            return instance == null ? (bool?)null : instance.GetValue(tool) != null;
         }
 
         private static void ReadJob(CogJob job, int index, List<object> jobs, List<ToolNode> tools, List<object> scripts, string output, ref int number)

@@ -1,6 +1,6 @@
 ---
 name: vpp-build
-description: 根据检测需求、样图和验收标准，用本机 vpp-cli 构建可重建、可在 VisionPro QuickBuild 维护的 VPP。适用于新建检测工程、与工程师交互确定测量方案、编写 project.json 配方、试参或逐图验收。
+description: 根据检测需求、样图和验收标准，用本机 vpp-cli 构建可重建、可在 VisionPro QuickBuild 维护的 VPP。适用于新建检测工程、与工程师交互确定测量方案、编写 project.json 配方、试参、逐图验收或为新工程配套生成上位机 C# 调用骨架。
 ---
 
 # VPP 工程构建
@@ -20,3 +20,7 @@ description: 根据检测需求、样图和验收标准，用本机 vpp-cli 构�
 涉及可见性时，按目标验证局部证据足以判定，证据不足就在实际交付画面和分项结果显示“未评估”。使用卡尺端点时，先试接到下游测量工具，并在有效、缺边及恢复帧验证所选端点与下游输入。见[局部可见性与端点传递](references/build-and-verify.md#局部可见性与端点传递)。
 
 查看 [配方与验收命令](references/build-and-verify.md) 了解字段、运行入口及结构复核方式。
+
+## 按需交付 C# 调用骨架
+
+用户要求新工程配套上位机 C# 调用骨架时，在设计阶段与工程师确认上位机实际读写的端子、单位和缺测约定。锁参后用 `inspect --sdk` 回读交付 VPP，按[共用端子契约与逐帧验收](../../../README.md#生成-c-调用骨架)用 `scaffold-csharp` 生成并编译骨架，核对同一 Job 连续运行的正常、缺测和恢复帧。

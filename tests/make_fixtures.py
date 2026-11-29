@@ -53,6 +53,7 @@ public class CogToolBlockAdvancedScript : CogToolBlockAdvancedScriptBase
     public override bool GroupRun(ref string message, ref CogToolResultConstants result)
     {
         block.Outputs["Distance"].Value = null;
+        block.Outputs["MeasurementValid"].Value = false;
         var source = (CogInputImageTool)block.Tools["Image Source"];
         block.RunTool(source, ref message, ref result);
         var image = source.InputImage;
@@ -64,7 +65,15 @@ public class CogToolBlockAdvancedScript : CogToolBlockAdvancedScriptBase
         tool.EndY = image.Height - 1;
         block.RunTool(tool, ref message, ref result);
         if (tool.RunStatus.Result == CogToolResultConstants.Accept)
+        {
             block.Outputs["Distance"].Value = tool.Distance;
+            // Keep cached results on the missing frame so callers must respect execution and validity.
+            block.Outputs["LatchedDistance"].Value = tool.Distance + (double)block.Inputs["CorrectionPx"].Value;
+            block.Outputs["MeasurementValid"].Value = true;
+            var report = (CogToolBlock)block.Tools["FrameMeasurement"];
+            report.Outputs["Distance"].Value = tool.Distance;
+            block.RunTool(report, ref message, ref result);
+        }
         return false;
     }
 }
@@ -88,8 +97,15 @@ def create(directory):
         "nodes": [
             {"id": "distance", "template": "CogDistancePointPointTool", "name": "Measure", "set": {"StartX": 60, "StartY": 60}},
             {"id": "fit", "template": "CogFitLineTool", "name": "InstanceTemplate"},
+            {"id": "report", "template": "CogToolBlock.vtt", "name": "FrameMeasurement"},
         ],
-        "terminals": [{"name": "Distance", "direction": "output", "type": "double"}],
+        "terminals": [
+            {"name": "CorrectionPx", "direction": "input", "type": "double", "value": 0.0},
+            {"name": "Distance", "direction": "output", "type": "double"},
+            {"name": "LatchedDistance", "direction": "output", "type": "double"},
+            {"name": "MeasurementValid", "direction": "output", "type": "bool"},
+            {"host": "report", "name": "Distance", "direction": "output", "type": "double"},
+        ],
         "script": {"path": "group.cs", "sha256": hashlib.sha256(SCRIPT.encode()).hexdigest()},
     }
     write(directory, "geometry.json", geo)

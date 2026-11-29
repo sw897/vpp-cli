@@ -10,29 +10,6 @@ using Cognex.VisionPro.ToolGroup;
 
 namespace Vpp
 {
-    internal sealed class ToolNode
-    {
-        internal string Path;
-        internal string Parent;
-        internal ICogTool Tool;
-
-        internal static void Walk(ICogTool tool, string path, string parent, List<ToolNode> ordered)
-        {
-            if (tool == null) return;
-            ordered.Add(new ToolNode { Tool = tool, Path = path, Parent = parent });
-            var group = tool as CogToolGroup;
-            if (group != null)
-                foreach (ICogTool child in group.Tools) Walk(child, path + "/" + child.Name, path, ordered);
-        }
-
-        internal static List<ToolNode> Walk(ICogTool tool, string prefix)
-        {
-            var list = new List<ToolNode>();
-            if (tool != null) Walk(tool, prefix + "/" + tool.Name, prefix, list);
-            return list;
-        }
-    }
-
     internal static class Observation
     {
         private static readonly string[] Shape = { "X", "Y", "CenterX", "CenterY", "CenterOfMassX", "CenterOfMassY", "TranslationX",

@@ -68,3 +68,57 @@ $vp = (Resolve-Path .\bin\vpp.exe).Path
 - 许可、采集驱动、第三方工具及特定硬件的运行覆盖依赖本地环境，按本次实际结果记录。
 
 在本项目中，工程师可请 Agent 用 `vpp-handoff` 为指定 VPP 编写流程交接。Skill 以 VPP 副本、适用的需求和样图为输入，调用本机 CLI 取证和出稿。[交接 Skill](.agents/skills/vpp-handoff/SKILL.md)
+
+## 生成 C# 调用骨架
+
+首版支持在 Windows x64 上用 VisionPro SDK 执行受信 VPP 中的单个文件采集 Job。
+
+### 确认端子契约
+
+用 `inspect --sdk` 回读保存后的工程。由工程师确认上位机实际写入的输入、读取的输出，以及各自的用途、单位和缺测约定，再按[端子契约格式](schemas/scaffold-contract.schema.json)填写 `contract.json`。`inputSha256` 使用交付 VPP 的摘要，`host` 使用 `sdk-inspection.json` 中的完整 ToolBlock 路径。`key` 是 C# 读写使用的业务名称，`terminal` 和 `type` 对应 SDK 回读。检查跑图证据，确认选定端子或其有效性端子会在本帧更新。以下是距离输出示例。
+
+```json
+{
+  "schemaVersion": 1,
+  "inputSha256": "<替换为实际 VPP 的 SHA-256>",
+  "outputs": [
+    {
+      "key": "distance",
+      "host": "Job[0]:MeasureJob/Inspector",
+      "terminal": "Distance",
+      "type": "System.Double",
+      "unit": "px",
+      "allowMissing": true
+    }
+  ]
+}
+```
+
+### 生成与编译
+
+```powershell
+& $vp inspect results/build/project.vpp --sdk --out results/inspection
+& $vp scaffold-csharp results/inspection --contract contract.json --out results/csharp
+& ./results/csharp/build.ps1
+```
+
+生成目录包含 `VppCaller.cs`、固定工程和端子映射的 `InspectionContract.cs`、控制台示例，以及复用 CLI 离线执行逻辑的源码和构建脚本。骨架直接引用目标机安装的 SDK。使用 C# 集成时，在同一 STA 线程先执行一次 `VppSdk.Initialize()`，创建一个 `VppCaller`，对该实例逐图调用 `RunImage`，完成后释放实例。示例的第三个参数可传 JSON 对象文件，按 `inputs` 中的 `key` 每帧覆盖参数。省略输入时使用 VPP 保存值。VPP 另存或变更后，重新回读、确认契约和生成骨架。
+
+调用类在指定 ToolBlock 的本帧 `Ran` 事件抓取输出。重复运行的块采用本帧最后一次快照。跳过的块报告 `not-run`，并按契约发布空值或报告缺失。允许为空的输出设置 `allowMissing: true`，可用 `validWhen` 指定同块的 Boolean 输出作为有效性端子。该端子须在本帧刷新，门控未通过时调用类发布空值。`allowMissing: false` 的输出在正常执行中缺失时报告契约错误。SDK 执行错误由运行状态和 `executionError` 表示，业务 NG 和“未评估”由约定的端子表达。
+
+### 逐帧验收
+
+用同一份锁定的 VPP 和有序图像清单分别运行 `run-images` 与 C# 示例。清单按正常、缺测、恢复排序。两次运行都沿用 VPP 保存参数，各自在一个 Job 实例上连续跑完。建议恢复帧使用测量值与首帧有差别的有效样图，便于察觉旧值沿用。
+
+```powershell
+& $vp run-images results/build/project.vpp --images images.json --out results/baseline --frame-timeout 60
+& ./results/csharp/bin/VppSample.exe results/build/project.vpp images.json - 60
+```
+
+按帧对照 C# 的 JSON Lines 和 CLI 的 `frame.json`，核对 `imageSha256`、`acquiredSha256` 一致，且 `iterations` 为 1、`stopped` 为 `true`。按契约的 ToolBlock 和端子名定位该帧 `trace.json` 中对应块最后一次 `Ran` 的端子快照，逐项核对 C# 的 `outputs`、`sources` 与工程师确认的预期。
+
+- **正常。** 读到本帧的业务状态和测量值，数值符合约定的单位与容差，取值来源为 `current`。
+- **缺测。** 业务状态按契约表达“未评估”，允许缺失的测量值为 `null`。根据轨迹核对原因，跳过 ToolBlock 为 `not-run`，有效性条件未通过为 `invalid`，端子本帧实际输出空值为 `null`。局部缺测时也核对仍应有效的分项。
+- **恢复。** 测量 ToolBlock 在本帧重新运行，取值来源恢复为 `current`，业务状态和数值与恢复帧的实际结果一致。
+
+在逐帧记录中保留对应的源端子、实际值及预期，单列运行错误和证据缺口。

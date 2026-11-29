@@ -122,6 +122,11 @@ namespace Vpp
         internal static string Hash(string path)
         {
             using (var input = File.OpenRead(path))
+                return Hash(input);
+        }
+
+        internal static string Hash(Stream input)
+        {
             using (var sha = SHA256.Create())
                 return BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "").ToLowerInvariant();
         }

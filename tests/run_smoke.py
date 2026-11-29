@@ -65,6 +65,7 @@ class Smoke:
         skipped = read(root / "geometry-run/frame-002/frame.json")
         meter = next(t for t in skipped["tools"] if t["path"].endswith("/Measure"))
         assert meter["executions"] == 0 and meter["snapshot"]["values"]["Distance"] == 13
+        self.check_scaffold(geom, run, catalog["sdk"]["root"])
 
         linked = self.call("linked-build", "project-build", root / "native-links.json", timeout=120)
         self.call("linked-run", "run-images", linked["project"], images=root / "training-images.json",
@@ -102,6 +103,57 @@ class Smoke:
         result = self.call("wrong-verification", "verify", root / "geometry-run", expect=root / "wrong-check.json", exit_code=4)
         assert result["failed"] == 1
         print(f"{len(self.steps)} command results checked in {root}")
+
+    def check_scaffold(self, geometry, run, sdk_root):
+        root = self.destination
+        host = "Job[0]:MeasureJob/Geometry"
+        report = host + "/FrameMeasurement"
+        outputs = [
+            {"key": "distance", "host": host, "terminal": "Distance", "type": "System.Double", "allowMissing": True},
+            {"key": "guarded", "host": host, "terminal": "LatchedDistance", "type": "System.Double",
+             "allowMissing": True, "validWhen": "MeasurementValid"},
+            {"key": "nested", "host": report, "terminal": "Distance", "type": "System.Double", "allowMissing": True},
+        ]
+        contract = {
+            "schemaVersion": 1,
+            "inputSha256": geometry["projectSha256"],
+            "inputs": [{"key": "correction", "host": host, "terminal": "CorrectionPx", "type": "System.Double"}],
+            "outputs": outputs,
+        }
+        write(root, "contract.json", contract)
+        wrong = {**contract, "outputs": [{**outputs[0], "type": "System.String"}]}
+        write(root, "wrong-contract.json", wrong)
+        mismatch = self.call("scaffold-wrong-type", "scaffold-csharp", root / "geometry-inspect",
+                             contract=root / "wrong-contract.json", exit_code=2)
+        assert mismatch["code"] == "SCAFFOLD_PORT_TYPE"
+        assert not (root / "scaffold-wrong-type/VppCaller.cs").exists()
+        generated = self.call("scaffold", "scaffold-csharp", root / "geometry-inspect", contract=root / "contract.json")
+        assert generated["inputCount"] == 1 and generated["outputCount"] == 3
+        source = root / "scaffold"
+        assert (source / "contract.json").read_bytes() == (root / "contract.json").read_bytes()
+        subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                        "-File", generated["build"], "-SdkRoot", sdk_root], cwd=source, check=True, timeout=60)
+        write(root, "scaffold-inputs.json", {"correction": 2.5})
+        proc = subprocess.run([str(source / "bin/VppSample.exe"), geometry["project"], str(root / "images.json"),
+                               str(root / "scaffold-inputs.json"), "60"], cwd=source, check=True, timeout=150,
+                              capture_output=True, encoding="utf-8")
+        (root / "scaffold-run.jsonl").write_text(proc.stdout, encoding="utf-8")
+        actual = [json.loads(line) for line in proc.stdout.splitlines()]
+        expected = read(Path(run["run"]))["frames"]
+        assert len(actual) == len(expected) == 4
+        for sample, baseline in zip(actual, expected):
+            assert sample["inputSha256"] == geometry["projectSha256"] and not sample["executionError"]
+            for value in ("sequence", "imageSha256", "acquiredSha256", "iterations", "stopped"):
+                assert sample[value] == baseline[value], value
+            distance = baseline["outputs"]["Distance"]
+            assert sample["outputs"] == {"distance": distance, "nested": distance,
+                                         "guarded": None if distance is None else distance + 2.5}
+        missing = expected[2]
+        cached = next(tool for tool in missing["tools"] if tool["path"] == report)
+        assert missing["outputs"]["LatchedDistance"] == 13 and not missing["outputs"]["MeasurementValid"]
+        assert cached["executions"] == 0 and cached["snapshot"]["outputs"]["Distance"] == 13
+        assert actual[2]["sources"]["guarded"]["state"] == "invalid"
+        assert actual[2]["sources"]["nested"]["state"] == "not-run"
 
 
 if __name__ == "__main__":

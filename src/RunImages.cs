@@ -1,15 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
-using System.Threading;
-using System.Windows.Forms;
-using Cognex.VisionPro;
-using Cognex.VisionPro.Implementation.Internal;
-using Cognex.VisionPro.QuickBuild;
-using Cognex.VisionPro.QuickBuild.Implementation.Internal;
 using Cognex.VisionPro.ToolBlock;
 
 namespace Vpp
@@ -29,45 +22,12 @@ namespace Vpp
             var initial = StaticInspection.Read(input, Path.Combine(output, "preflight"));
             if (Equals(Data.Get(initial, "externalIoEnabled"), true))
                 throw new CliException("EXTERNAL_IO_ENABLED", "Use an offline project copy with external I/O disabled.", 3);
-            var manager = CogSerializer.LoadObjectFromFile(input) as CogJobManager;
-            if (manager == null) throw new CliException("RUN_ROOT", "Expected a QuickBuild JobManager.");
-            try
+            using (var job = OfflineJob.Open(input))
             {
-                if (manager.JobCount != 1) throw new CliException("RUN_JOB_COUNT", "This version runs one-job projects.");
-                var job = manager.Job(0);
-                var fifo = job.AcqFifo as CogAcqFifoSynthetic;
-                if (fifo == null) throw new CliException("RUN_ACQUISITION", "Expected a saved file acquisition job.");
-                if (Equals(Members.TryGet(manager, "IOEnable"), true) || Equals(Members.TryGet(manager, "EnableIO"), true))
-                    throw new CliException("EXTERNAL_IO_ENABLED", "Use an offline project copy with external I/O disabled.", 3);
-                string path = "Job[0]:" + job.Name;
-                var tree = ToolNode.Walk(job.VisionTool, path);
-                var sources = tree.Select(n => n.Tool).OfType<CogInputImageTool>().ToArray();
-                var imageSource = ImageSource(job, sources);
-                var root = job.VisionTool as CogToolBlock;
+                var root = job.Job.VisionTool as CogToolBlock;
                 if (csv.Length > 0) ValidateCsv(root, csv);
-                foreach (var entry in tree)
-                {
-                    var host = entry.Tool as CogUserTool;
-                    if (host != null && NativeInspection.ScriptReady(host) == false)
-                        throw new CliException("RUN_SCRIPT_ERROR", entry.Path + ": " + host.ScriptError, 3);
-                }
-                if (job.JobScript != null && job.ScriptObj == null)
-                    throw new CliException("RUN_SCRIPT_ERROR", job.ScriptError ?? job.Name, 3);
-                return ReadFrames(request, input, hash, manifest, manifestHash, inputs, manager, job, fifo, imageSource, root, tree, selections, csv);
+                return ReadFrames(request, input, hash, manifest, manifestHash, inputs, job, root, selections, csv);
             }
-            finally { manager.Shutdown(); }
-        }
-
-        private static CogInputImageTool ImageSource(CogJob job, CogInputImageTool[] sources)
-        {
-            for (int i = 0; i < job.VisionToolLinkCount; i++)
-            {
-                var link = job.VisionToolLink(i);
-                var node = Members.TryGet(link, "DestinationTool") as CogInputImageTool;
-                if (node != null && Data.Same(Convert.ToString(Members.TryGet(link, "DestinationPath")), "InputImage")) return node;
-            }
-            if (sources.Length == 1) return sources[0];
-            throw new CliException("RUN_IMAGE_SOURCE", "Cannot identify the unique acquisition image source.", 3);
         }
 
         private static Dictionary<string, string[]> Selectors(Arguments request)
@@ -108,9 +68,10 @@ namespace Vpp
         }
 
         private static Dictionary<string, object> ReadFrames(Arguments request, string input, string hash, string manifest,
-            string manifestHash, ImageInput[] inputs, CogJobManager manager, CogJob job, CogAcqFifoSynthetic fifo, CogInputImageTool imageSource,
-            CogToolBlock root, List<ToolNode> tree, Dictionary<string, string[]> selections, string[] csv)
+            string manifestHash, ImageInput[] inputs, OfflineJob session, CogToolBlock root, Dictionary<string, string[]> selections, string[] csv)
         {
+            var job = session.Job;
+            var tree = session.Tree;
             var sync = new object();
             var events = new List<Dictionary<string, object>>();
             var frames = new List<Dictionary<string, object>>();
@@ -124,7 +85,6 @@ namespace Vpp
                 File.WriteAllText(csvFile, String.Join(",", new[] { "sequence", "image", "imageSha256" }.Concat(csv).Select(Data.Csv)) + Environment.NewLine, Data.Utf8);
 
             int active = -1;
-            int stopped = 0;
             int timeout = request.Seconds("frame-timeout", 30, 600);
             foreach (var node in tree)
             {
@@ -142,78 +102,47 @@ namespace Vpp
                     }
                 };
             }
-            using (var signal = new ManualResetEvent(false))
+            for (int i = 0; i < inputs.Length; ++i)
             {
-                CogJobManager.CogJobManagerStoppedEventHandler handler = (sender, args) => { Interlocked.Increment(ref stopped); signal.Set(); };
-                manager.Stopped += handler;
-                try
+                var image = inputs[i];
+                string folder = "frame-" + i.ToString("D3");
+                string frameDir = Path.Combine(request.Out, folder);
+                Directory.CreateDirectory(frameDir);
+                var execution = session.Run(image.Path, i, timeout, () =>
                 {
-                    for (int i = 0; i < inputs.Length; ++i)
-                    {
-                        var image = inputs[i];
-                        string folder = "frame-" + i.ToString("D3");
-                        string frameDir = Path.Combine(request.Out, folder);
-                        Directory.CreateDirectory(frameDir);
-                        manager.UserQueueFlush();
-                        manager.FailureQueueFlush();
-                        fifo.Filename = Path.GetDirectoryName(image.Path);
-                        fifo.Files = new[] { new FileInfo(image.Path) };
-                        fifo.FilesIndex = 0;
-                        imageSource.InputImage = null;
-                        long iterations = job.TotalJobIterations;
-                        int previousStopped = stopped;
-                        signal.Reset();
-                        lock (sync) { events.Clear(); active = i; }
-                        var timer = Stopwatch.StartNew();
-                        manager.Run();
-                        while (!signal.WaitOne(10))
-                        {
-                            Application.DoEvents();
-                            if (timer.Elapsed.TotalSeconds >= timeout)
-                                throw new CliException("FRAME_TIMEOUT", "Frame " + i + " did not finish in " + timeout + " seconds.", 3);
-                        }
-                        Application.DoEvents();
-                        timer.Stop();
-                        Dictionary<string, object>[] observed;
-                        lock (sync) { active = -1; observed = events.ToArray(); }
-                        Data.Write(Path.Combine(frameDir, "trace.json"), observed);
-                        if (job.TotalJobIterations - iterations != 1 || stopped - previousStopped != 1)
-                            throw new CliException("FRAME_ITERATION", "Expected one job iteration and stop event at frame " + i + ".", 3);
+                    lock (sync) { events.Clear(); active = i; }
+                });
+                Dictionary<string, object>[] observed;
+                lock (sync) { active = -1; observed = events.ToArray(); }
+                Data.Write(Path.Combine(frameDir, "trace.json"), observed);
+                execution.Validate(i);
 
-                        var acquired = imageSource.InputImage;
-                        if (acquired == null) throw new CliException("FRAME_IMAGE_MISSING", "No acquired image at frame " + i + ".", 3);
-                        string png = Path.Combine(frameDir, "acquired.png");
-                        using (var bitmap = acquired.ToBitmap()) bitmap.Save(png, ImageFormat.Png);
-                        var records = new List<object>();
-                        var graphics = new List<object>();
-                        try { Observation.ReadRecord(job.VisionTool.CreateLastRunRecord(), "", records, graphics); }
-                        catch (Exception e) { records.Add(Data.Object("captureError", e.GetBaseException().Message)); }
-                        Data.Write(Path.Combine(frameDir, "records.json"), records);
-                        Data.Write(Path.Combine(frameDir, "graphics.json"), graphics);
-                        var counts = observed.GroupBy(e => (string)e["path"]).ToDictionary(g => g.Key, g => g.Count());
-                        var end = tree.Select(n => Data.Object("path", n.Path, "executions", counts.ContainsKey(n.Path) ? counts[n.Path] : 0,
-                            "snapshot", ReadEnd(n, selections))).ToArray();
-                        var outputs = root == null ? Data.Object() : Observation.ReadPorts(root.Outputs);
-                        var frame = Data.Object("sequence", i, "image", image.Path, "imageSha256", image.Hash, "acquiredSha256", Data.Hash(png),
-                            "acquired", Observation.Describe(acquired), "directory", folder, "elapsedMs", timer.ElapsedMilliseconds,
-                            "iterations", job.TotalJobIterations - iterations, "stopped", stopped - previousStopped,
-                            "acquisitionStatus", Observation.Status(job.AcquisitionRunStatus), "jobStatus", Observation.Status(job.RunStatus),
-                            "rootStatus", Observation.Status(job.VisionTool.RunStatus), "events", observed.Length, "graphics", graphics.Count,
-                            "outputs", outputs, "tools", end);
-                        Data.Write(Path.Combine(frameDir, "frame.json"), frame);
-                        frames.Add(frame);
-                        if (csv.Length > 0)
-                            File.AppendAllText(csvFile, String.Join(",", new object[] { i, image.Path, image.Hash }.Concat(csv.Select(c => outputs[c])).Select(Data.Csv))
-                                + Environment.NewLine, Data.Utf8);
-                        Data.Write(file, run);
-                        Console.Error.WriteLine("Frame " + (i + 1) + "/" + inputs.Length + " " + Path.GetFileName(image.Path));
-                    }
-                }
-                finally
-                {
-                    manager.Stopped -= handler;
-                    if (active >= 0) manager.Stop();
-                }
+                var acquired = execution.Acquired;
+                string png = Path.Combine(frameDir, "acquired.png");
+                using (var bitmap = acquired.ToBitmap()) bitmap.Save(png, ImageFormat.Png);
+                var records = new List<object>();
+                var graphics = new List<object>();
+                try { Observation.ReadRecord(job.VisionTool.CreateLastRunRecord(), "", records, graphics); }
+                catch (Exception e) { records.Add(Data.Object("captureError", e.GetBaseException().Message)); }
+                Data.Write(Path.Combine(frameDir, "records.json"), records);
+                Data.Write(Path.Combine(frameDir, "graphics.json"), graphics);
+                var counts = observed.GroupBy(e => (string)e["path"]).ToDictionary(g => g.Key, g => g.Count());
+                var end = tree.Select(n => Data.Object("path", n.Path, "executions", counts.ContainsKey(n.Path) ? counts[n.Path] : 0,
+                    "snapshot", ReadEnd(n, selections))).ToArray();
+                var outputs = root == null ? Data.Object() : Observation.ReadPorts(root.Outputs);
+                var frame = Data.Object("sequence", i, "image", image.Path, "imageSha256", image.Hash, "acquiredSha256", Data.Hash(png),
+                    "acquired", Observation.Describe(acquired), "directory", folder, "elapsedMs", execution.ElapsedMilliseconds,
+                    "iterations", execution.Iterations, "stopped", execution.Stopped,
+                    "acquisitionStatus", Observation.Status(job.AcquisitionRunStatus), "jobStatus", Observation.Status(job.RunStatus),
+                    "rootStatus", Observation.Status(job.VisionTool.RunStatus), "events", observed.Length, "graphics", graphics.Count,
+                    "outputs", outputs, "tools", end);
+                Data.Write(Path.Combine(frameDir, "frame.json"), frame);
+                frames.Add(frame);
+                if (csv.Length > 0)
+                    File.AppendAllText(csvFile, String.Join(",", new object[] { i, image.Path, image.Hash }.Concat(csv.Select(c => outputs[c])).Select(Data.Csv))
+                        + Environment.NewLine, Data.Utf8);
+                Data.Write(file, run);
+                Console.Error.WriteLine("Frame " + (i + 1) + "/" + inputs.Length + " " + Path.GetFileName(image.Path));
             }
             foreach (var image in inputs.GroupBy(i => i.Path, StringComparer.OrdinalIgnoreCase).Select(g => g.First()))
                 Data.CheckHash(image.Path, image.Hash);

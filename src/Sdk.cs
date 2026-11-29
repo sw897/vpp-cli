@@ -5,7 +5,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
@@ -16,16 +15,7 @@ namespace Vpp
 {
     internal static class Sdk
     {
-        internal static string Root
-        {
-            get
-            {
-                string pointer = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sdk-root.txt");
-                return Path.GetFullPath(Environment.GetEnvironmentVariable("VPP_SDK_ROOT")
-                    ?? (File.Exists(pointer) ? File.ReadAllText(pointer, Data.Utf8).Trim() :
-                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Cognex\VisionPro\VisionPro")));
-            }
-        }
+        internal static string Root { get { return VppSdk.Root; } }
         internal static string References { get { return Path.Combine(Root, "ReferencedAssemblies"); } }
         internal static string Binary { get { return Path.Combine(Root, "bin"); } }
         internal static string Core { get { return Path.Combine(References, "Cognex.VisionPro.dll"); } }
@@ -55,26 +45,9 @@ namespace Vpp
             return null;
         }
 
-        internal static void Configure()
-        {
-            if (!File.Exists(Core)) throw new CliException("SDK_NOT_FOUND", Root, 3);
-            Environment.SetEnvironmentVariable("PATH", Binary + ";" + Environment.GetEnvironmentVariable("PATH"));
-            AppDomain.CurrentDomain.AssemblyResolve += (sender, args) =>
-            {
-                string name = new AssemblyName(args.Name).Name;
-                if (!name.StartsWith("Cognex.", StringComparison.Ordinal) && name != "Microsoft.IO.RecyclableMemoryStream") return null;
-                string dll = Path.Combine(Binary, name + ".dll");
-                if (File.Exists(dll)) return Assembly.LoadFrom(dll);
-                dll = Path.Combine(References, name + ".dll");
-                return File.Exists(dll) ? Assembly.LoadFrom(dll) : null;
-            };
-        }
+        internal static void Configure() { VppSdk.Configure(Root); }
 
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        internal static void Initialize()
-        {
-            Cognex.Vision.Startup.Initialize(Cognex.Vision.Startup.ProductKey.VProX);
-        }
+        internal static void Initialize() { VppSdk.Start(); }
 
         internal static IEnumerable<string> Assemblies()
         {
