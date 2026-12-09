@@ -1,8 +1,10 @@
 # vpp-cli
 
+[简体中文](README.md) · [English](README.en.md)
+
 面向 Cognex VisionPro 的 Windows x64 命令行工具与 Agent 工程底座。通过声明式 **VPP 工程配置（`project.json`）** 和本机工具模板生成可在 QuickBuild 中维护的 VPP，覆盖能力探测、保存态安全解码、独立进程 SDK 重开、逐帧 Job 离线执行、可校验交接取证、独立断言验收，以及供 C# 框架程序集成的配套 C# 调用骨架生成。
 
-> **English summary:** A Windows x64 CLI and AI-agent harness for Cognex VisionPro (`.vpp` / QuickBuild). Build reproducible VPP jobs from declarative JSON configs, inspect saved states safely without executing embedded scripts, run offline image manifests frame-by-frame, generate citation-checked engineering handoff docs, verify outputs with JSON Pointer assertions, and scaffold C# host-application callers.
+> **English summary:** A Windows x64 CLI and AI-agent harness for Cognex VisionPro (`.vpp` / QuickBuild). Build reproducible VPP jobs from declarative JSON configs, inspect saved states safely without executing embedded scripts, run offline image manifests frame-by-frame, generate citation-checked engineering handoff docs, verify outputs with JSON Pointer assertions, and scaffold C# host-application callers. See [README.en.md](README.en.md) for the full English guide.
 
 - **首个验证环境**：Windows x64 · Cognex VisionPro 9.26 SR1 · .NET Framework 4.8（通过 `-SdkRoot` 或 `VPP_SDK_ROOT` 指向本机安装目录）
 - **核心设计**：[设计方案（DESIGN.md）](DESIGN.md) · [项目约定（AGENTS.md）](AGENTS.md)
@@ -10,10 +12,11 @@
 
 ## 命令总览
 
-所有命令均输出带 `schemaVersion` 的机器可读 JSON 到标准输出（同时落盘 `result.json`），进度写到标准错误，便于脚本与 AI Agent 直接编排：
+所有业务命令均输出带 `schemaVersion` 的机器可读 JSON 到标准输出（同时落盘 `result.json`），进度写到标准错误，便于脚本与 AI Agent 直接编排；`vpp --help` / `vpp --version` 默认输出文本（`--version --json` 输出 JSON）：
 
 | 命令 | 核心用途 |
 | --- | --- |
+| `vpp --version [--json]` | 查看当前 CLI 版本（纯文本或带 `cliVersion` 的 JSON） |
 | `vpp capabilities --json [--tool ID] [--probe]` | 扫描本机 VisionPro `.vtt` 模板、SDK 类型元数据与 XML 说明，按需探测工具属性与可写性 |
 | `vpp inspect FILE.vpp --out DIR [--sdk]` | 默认无 SDK 安全解码保存态（不执行内嵌脚本）；加 `--sdk` 在独立进程重开受信工程 |
 | `vpp project-build SPEC.json --out DIR` | 按 VPP 工程配置（`project.json`）组装原生工具、输入/输出端口、原生连线、训练资产与脚本并保存 VPP |
@@ -177,4 +180,5 @@ python tests/run_smoke.py bin/vpp.exe .work/smoke-01
 
 - **未知 VPP 执行风险**：`inspect --sdk`、`project-build`、`run-images` 以及生成的 C# 骨架均会加载并运行 VPP 内嵌 C# 脚本。面对未知或不可信来源的 `.vpp` 文件，务必先执行不带 `--sdk` 的静态 `inspect` 核查采集配置与脚本源码，确认安全后再启用 SDK 重开或离线跑图。
 - **数据隔离**：请在仓库外保存实际客户工程、训练图、现场样图与运行证据。运行报告可能包含输入路径、图像和工程脚本；需分享可复现示例时，请使用 `tests/` 中的合成测试生成输入。
-- **非官方项目与商标声明**：本项目为独立开源工具，与 Cognex Corporation 无任何官方隶属、授权或背书关系。Cognex、VisionPro、QuickBuild 均为 Cognex Corporation 的注册商标或商标。本仓库**不包含也不分发**任何 Cognex 专有程序集、模板或运行许可，使用前需在目标机自行准备合法的 VisionPro 安装环境。
+- **SDK 兼容性边界**：构建与离线执行部分逻辑使用了 `Cognex.VisionPro.Implementation.Internal` 内部命名空间（如文件采集与链路实现），目前仅在 **VisionPro 9.26 SR1** 实测验证；跨大版本使用前请先运行编译与冒烟测试确认兼容性。
+- **非官方项目与商标声明**：本项目为独立开源工具（[Apache-2.0](LICENSE)），与 Cognex Corporation 无任何官方隶属、授权或背书关系。Cognex、VisionPro、QuickBuild 均为 Cognex Corporation 的注册商标或商标。本仓库**不包含也不分发**任何 Cognex 专有程序集、模板或运行许可，使用前需在目标机自行准备合法的 VisionPro 安装环境。

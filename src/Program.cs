@@ -87,6 +87,7 @@ namespace Vpp
     {
         internal const string Version = "0.1.1";
         private const string Help = @"vpp " + Version + @"
+  vpp --version [--json]
   vpp capabilities --json [--tool ID] [--probe] [--evidence PATH]
   vpp inspect FILE.vpp --out DIR [--sdk]
   vpp project-build SPEC.json --out DIR [--timeout SECONDS]
@@ -115,28 +116,42 @@ namespace Vpp
                     Console.WriteLine(Help);
                     return 0;
                 }
-                string[] args = isWorker ? argv.Skip(1).ToArray() : argv;
-                request = Arguments.Parse(args);
-                if (!isWorker && request.Out != null) Reserve(request.Out);
-                reserved = true;
-                if (!isWorker && request.Command == "inspect")
+                if (argv[0] == "--version" || argv[0] == "version")
                 {
-                    result = StaticInspection.Read(request.Input, request.Out);
-                    if (request.Has("sdk")) result["runtime"] = Worker(request, args);
+                    if (argv.Length == 1)
+                    {
+                        Console.WriteLine("vpp " + Version);
+                        return 0;
+                    }
+                    if (argv.Length != 2 || argv[1] != "--json")
+                        throw new CliException("UNEXPECTED_ARGUMENT", argv[1] == "--json" ? argv[2] : argv[1]);
+                    result = Data.Object("status", "ok");
                 }
-                else if (!isWorker && request.Command == "diagnose") result = Reporting.Diagnose(request);
-                else if (!isWorker && request.Command == "scaffold-csharp") result = CsharpScaffold.Generate(request);
-                else if (!isWorker && request.Command == "verify") result = Reporting.Verify(request);
-                else if (!isWorker && request.Command == "capabilities" && !request.Has("probe") && !request.Has("tool"))
-                    result = Catalog.Describe(request, false);
-                else if (!isWorker) result = Worker(request, args);
                 else
                 {
-                    Sdk.Configure();
-                    result = DispatchSdk(request);
+                    string[] args = isWorker ? argv.Skip(1).ToArray() : argv;
+                    request = Arguments.Parse(args);
+                    if (!isWorker && request.Out != null) Reserve(request.Out);
+                    reserved = true;
+                    if (!isWorker && request.Command == "inspect")
+                    {
+                        result = StaticInspection.Read(request.Input, request.Out);
+                        if (request.Has("sdk")) result["runtime"] = Worker(request, args);
+                    }
+                    else if (!isWorker && request.Command == "diagnose") result = Reporting.Diagnose(request);
+                    else if (!isWorker && request.Command == "scaffold-csharp") result = CsharpScaffold.Generate(request);
+                    else if (!isWorker && request.Command == "verify") result = Reporting.Verify(request);
+                    else if (!isWorker && request.Command == "capabilities" && !request.Has("probe") && !request.Has("tool"))
+                        result = Catalog.Describe(request, false);
+                    else if (!isWorker) result = Worker(request, args);
+                    else
+                    {
+                        Sdk.Configure();
+                        result = DispatchSdk(request);
+                    }
+                    if (Data.Get(result, "status") == null) result["status"] = "ok";
+                    if (Equals(Data.Get(result, "status"), "failed")) exit = 4;
                 }
-                if (Data.Get(result, "status") == null) result["status"] = "ok";
-                if (Equals(Data.Get(result, "status"), "failed")) exit = 4;
             }
             catch (Exception e)
             {

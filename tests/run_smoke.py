@@ -44,6 +44,9 @@ class Smoke:
 
     def execute(self):
         root = self.destination
+        ver = subprocess.run([str(self.executable), "--version"], cwd=root, capture_output=True, encoding="utf-8", timeout=30, check=True)
+        ver_json = self.call("version-json", "--version", output=False, json=True)
+        assert ver.stdout.strip() == f"vpp {ver_json['cliVersion']}" and ver_json["schemaVersion"] == 1
         catalog = self.call("catalog", "capabilities", output=False, json=True)
         assert catalog["templateCount"] > 0 and catalog["sdk"]["installed"]
         geom = self.call("geometry-build", "project-build", root / "geometry.json", timeout=120)
